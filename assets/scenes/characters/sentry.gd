@@ -21,9 +21,11 @@ const IDLE_COLOR := Color.WHITE
 const SUSPICIOUS_COLOR := Color.YELLOW
 const ALERTED_COLOR := Color.RED
 
-@export var path_group_name: String = "Sentry1"
-@onready var waypoints: Array = get_tree().get_first_node_in_group(path_group_name).get_children()
+## The route this sentry patrols. Edit it in the 2D viewport.
+@export var patrol_path: PatrolPath2D
+var waypoints: Array[Waypoint2D] = []
 var current_index: int = 0
+var _patrol_step: int = 1
 var dir: Vector2
 enum IdleTasks {PATROL, WAIT, INVESTIGATE_LKP}
 enum AlertnessState {IDLE, SUSPICIOUS, ALERTED}
@@ -163,6 +165,11 @@ func update_alert_state(new_state: AlertnessState) -> void:
 			get_tree().change_scene_to_file("res://assets/scenes/ui/game_over_screen.tscn")
 	
 func _ready() -> void:
+	if patrol_path:
+		waypoints = patrol_path.get_waypoints()
+	else:
+		push_warning("Sentry %s has no patrol_path; it will stand still." % name)
+
 	print("Sentry _ready: Attempting to initialize status bar.")
 	if STATUS_BAR_SCENE == null:
 		push_error("Sentry _ready: STATUS_BAR_SCENE is null! Preload failed.")
@@ -221,7 +228,9 @@ func _physics_process(delta: float) -> void:
 				animated_sprite_2d.play("walk_up")
 		else:
 			handle_waypoint_action(get_current_waypoint())
-			current_index = (current_index + 1) % waypoints.size()
+			var next := patrol_path.next(current_index, _patrol_step)
+			current_index = next.x
+			_patrol_step = next.y
 
 	elif idle_task == IdleTasks.INVESTIGATE_LKP:
 		var target_position = player_last_known_position
