@@ -20,6 +20,7 @@ const MIN_POINTS_PER_UNIT: float = 0.9
 const HANDHELD_MAX_SHORT_POINTS: float = 500.0
 ## Safari settles its safe-area insets a moment after a rotation resize.
 const SAFE_AREA_RECHECK_SECONDS: float = 0.3
+const WEB_PIXEL_RATIO_QUERY: String = "window.devicePixelRatio || 1"
 const WEB_SAFE_AREA_QUERY: String = """(function () {
 	var probe = document.getElementById('mm-safe-area');
 	if (!probe) {
@@ -77,7 +78,7 @@ func _relayout() -> void:
 	var window_size: Vector2 = Vector2(window.size)
 	if window_size.x <= 0.0 or window_size.y <= 0.0:
 		return
-	var screen_scale: float = maxf(DisplayServer.screen_get_scale(), 1.0)
+	var screen_scale: float = _get_screen_scale()
 	_logical_short_side = minf(window_size.x, window_size.y) / screen_scale
 	var units: int = roundi(
 		clampf(_logical_short_side / MIN_POINTS_PER_UNIT, MIN_SHORT_SIDE, DESIGN_SHORT_SIDE)
@@ -88,6 +89,18 @@ func _relayout() -> void:
 	var window_pixels_per_unit: float = minf(window_size.x, window_size.y) / float(units)
 	_safe_insets = _read_safe_insets_in_window_pixels(window, screen_scale) / window_pixels_per_unit
 	layout_changed.emit()
+
+
+# Window pixels per logical point. DisplayServer.screen_get_scale() can report 1.0 on the
+# Web even on a 3x phone, which made every phone count as a 1000+ point screen and drew
+# the UI tiny; the browser's devicePixelRatio is the truth there.
+func _get_screen_scale() -> float:
+	var scale: float = DisplayServer.screen_get_scale()
+	if OS.has_feature("web"):
+		var ratio: Variant = JavaScriptBridge.eval(WEB_PIXEL_RATIO_QUERY)
+		if (ratio is float or ratio is int) and float(ratio) > 0.0:
+			scale = float(ratio)
+	return maxf(scale, 1.0)
 
 
 # Left, top, right, bottom in window pixels.

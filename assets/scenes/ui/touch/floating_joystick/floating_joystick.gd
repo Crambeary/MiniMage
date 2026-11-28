@@ -14,7 +14,7 @@ const EMULATE_TOUCH_SETTING: String = "input_devices/pointing/emulate_touch_from
 const RIM_WIDTH: float = 3.0
 const CIRCLE_SEGMENTS: int = 48
 
-@export var activation_area: Rect2 = Rect2(0.0, 0.0, 0.6, 1.0)
+@export var activation_area: Rect2 = Rect2(0.0, 0.0, 1.0, 1.0)
 @export_range(20.0, 300.0, 1.0, "suffix:px") var radius: float = 80.0
 @export_range(8.0, 150.0, 1.0, "suffix:px") var knob_radius: float = 34.0
 @export_range(0.0, 0.9, 0.01) var deadzone: float = 0.15
