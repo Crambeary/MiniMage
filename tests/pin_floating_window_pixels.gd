@@ -31,17 +31,20 @@ func _run() -> void:
 			_failures.append("window stayed %s, wanted %s" % [root.size, window_size])
 			continue
 		for spot in SPOTS:
-			await _check_spot(window_size, to_window * (safe.position + safe.size * spot), spot)
+			var viewport_point: Vector2 = safe.position + safe.size * spot
+			await _check_spot(window_size, to_window * viewport_point, viewport_point, spot)
 	for failure in _failures:
 		printerr("FAIL: ", failure)
 	print("pin_floating_window_pixels: ", "FAIL" if not _failures.is_empty() else "PASS")
 	quit(1 if not _failures.is_empty() else 0)
 
 
-func _check_spot(window_size: Vector2i, window_point: Vector2, spot: Vector2) -> void:
+func _check_spot(window_size: Vector2i, window_point: Vector2, viewport_point: Vector2, spot: Vector2) -> void:
 	var stick = (load(SCENE_PATH) as PackedScene).instantiate()
 	root.add_child(stick)
 	root.push_input(_touch(window_point, true), false)
+	if not (stick.get("_base_center") as Vector2).is_equal_approx(viewport_point):
+		_failures.append("%s: press at %s reached the wrong viewport position" % [window_size, spot])
 	var drag := InputEventScreenDrag.new()
 	drag.position = window_point + Vector2(stick.radius, 0.0) * root.get_final_transform().get_scale()
 	root.push_input(drag, false)
