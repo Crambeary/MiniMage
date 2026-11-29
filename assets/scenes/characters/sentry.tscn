@@ -174,7 +174,7 @@ height = 16.0
 
 [node name="Sentry" type="Node2D" groups=["sentry"]]
 script = ExtResource("1_1ae5g")
-speed = 50.0
+speed = 110.0
 
 [node name="LightOccluder2D" type="LightOccluder2D" parent="."]
 occluder = SubResource("OccluderPolygon2D_g80ai")

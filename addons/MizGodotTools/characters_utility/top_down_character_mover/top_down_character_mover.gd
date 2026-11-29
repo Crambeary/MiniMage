@@ -26,6 +26,10 @@ enum DIRECTIONS {RIGHT, DOWN, LEFT, UP}
 @export var front_direction = DIRECTIONS.RIGHT #which way does this character face by default
 
 func _ready() -> void:
+	recalculate_movement()
+
+
+func recalculate_movement() -> void:
 	accel_force = (4.6 * max_move_speed) / time_to_reach_max_speed # 4.6 is magic number to assume time to reach ~99% max speed
 	move_drag = accel_force / max_move_speed
 	stop_drag = (log(max_move_speed / 0.01))/time_to_stop_from_max_speed # 0.01 magic number again, assuming ~99% stopped

@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://d3inwqk1l8jbg"]
+
+[ext_resource type="Script" path="res://tools/gym/movement_gym.gd" id="1_eijxu"]
+
+[node name="MovementGym" type="Node2D" unique_id=382528564]
+script = ExtResource("1_eijxu")
