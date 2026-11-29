@@ -1,30 +1,25 @@
 extends AnimatedSprite2D
 
 var move_vec: Vector2
-var last_move_vec: Vector2 = Vector2(0.0, 1.0)
+var last_move_vec: Vector2 = Vector2.DOWN
+
 
 func _process(_delta: float) -> void:
-	match move_vec:
-		Vector2(-1.0, 0.0):
-			play("move_left")
-			last_move_vec = Vector2(-1.0, 0.0)
-		Vector2(1.0, 0.0):
-			play("move_right")
-			last_move_vec = Vector2(1.0, 0.0)
-		Vector2(0.0, -1.0):
-			play("move_up")
-			last_move_vec = Vector2(0.0, -1.0)
-		Vector2(0.0, 1.0):
-			play("move_down")
-			last_move_vec = Vector2(0.0, 1.0)
-		Vector2(0.0, 0.0):
-			match last_move_vec:
-				Vector2(-1.0, 0.0):
-					play("idle_left")
-				Vector2(1.0, 0.0):
-					play("idle_right")
-				Vector2(0.0, -1.0):
-					play("idle_up")
-				Vector2(0.0, 1.0):
-					play("idle_down")
-			
+	if move_vec != Vector2.ZERO:
+		# Use the dominant axis; exact diagonals face horizontally.
+		if absf(move_vec.x) >= absf(move_vec.y):
+			last_move_vec = Vector2.RIGHT if move_vec.x > 0.0 else Vector2.LEFT
+		else:
+			last_move_vec = Vector2.DOWN if move_vec.y > 0.0 else Vector2.UP
+
+	var direction: String
+	match last_move_vec:
+		Vector2.LEFT:
+			direction = "left"
+		Vector2.RIGHT:
+			direction = "right"
+		Vector2.UP:
+			direction = "up"
+		_:
+			direction = "down"
+	play(("idle_" if move_vec == Vector2.ZERO else "move_") + direction)
