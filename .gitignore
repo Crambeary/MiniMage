@@ -9,3 +9,7 @@ __pycache__/
 
 # Local agent scratch (demo videos etc.)
 .scratch/
+
+# Godot imports telemetry CSVs as translations; generated, not source
+docs/media/sentry-detection/telemetry.*.translation
+docs/media/sentry-detection/telemetry.csv.import

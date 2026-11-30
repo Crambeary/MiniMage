@@ -23,6 +23,18 @@ Runs the editor under Xvfb with the OpenGL3 renderer, in the background, using
 
 The Vulkan init error in that log is harmless; the script forces OpenGL3.
 
+## First run in a fresh checkout
+
+`.godot/` (the import cache) is not committed. Before running the game or any
+`--script` tool on a new checkout, build it once:
+
+```bash
+godot --headless --path . --import --quit
+```
+
+Godot also writes `*.gd.uid` files next to scripts. Those ARE committed; if
+`git status` shows new ones, commit them with the script that owns them.
+
 ## Verify it connected
 
 Connection takes a few seconds after launch. Then:
