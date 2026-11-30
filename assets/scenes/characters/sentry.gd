@@ -320,7 +320,9 @@ func _physics_process(delta: float) -> void:
 		dir = (target - global_position).normalized()
 
 		if global_position.distance_to(target) > 0.5:
-			global_position += dir * speed * delta
+			# Never step past the waypoint: a step longer than the arrival radius
+			# would overshoot it every frame and jitter in place.
+			global_position = global_position.move_toward(target, speed * delta)
 			if not _has_started_turning:
 				set_vision_direction(dir)
 			_last_movement_dir = dir
