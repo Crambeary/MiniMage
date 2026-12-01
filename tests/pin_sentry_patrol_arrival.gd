@@ -3,6 +3,7 @@ extends SceneTree
 ## Pins that a patrolling sentry reaches each waypoint and moves on.
 ## A step longer than twice the arrival radius used to overshoot the
 ## waypoint forever, so the sentry jittered on the spot flipping direction.
+## Also pins the two paces: walk (speed) on patrol, run (run_speed) in a chase.
 ## Run: godot --headless --path . -s tests/pin_sentry_patrol_arrival.gd   (exit 0 = pass)
 
 const PATROL_PATH := preload("res://assets/scripts/patrol_path_2d.gd")
@@ -14,6 +15,9 @@ const MAIN_ROUTE: Array[Vector2] = [
 	Vector2(-192, 0), Vector2(-192, -64), Vector2(-112, -64), Vector2(-112, 0)
 ]
 const SECONDS := 4.0
+const SENTRY_SCENE := "res://assets/scenes/characters/sentry.tscn"
+const WALK_SPEED := 50.0
+const RUN_SPEED := 100.0
 
 var _failures: PackedStringArray = PackedStringArray()
 
@@ -27,6 +31,8 @@ func _run() -> void:
 	for route in [ODD_ROUTE, MAIN_ROUTE]:
 		for speed in range(40, 205, 5):
 			_check_speed(route, float(speed), delta)
+	_check_scene_speeds()
+	_check_chase_runs(delta)
 	if _failures.is_empty():
 		print("SENTRY_PATROL_ARRIVAL ok")
 		quit(0)
@@ -46,7 +52,7 @@ func _check_speed(points: Array[Vector2], speed: float, delta: float) -> void:
 		path.add_child(wp)
 	level.add_child(path)
 
-	var sentry: Node2D = (load("res://assets/scenes/characters/sentry.tscn") as PackedScene).instantiate()
+	var sentry: Node2D = (load(SENTRY_SCENE) as PackedScene).instantiate()
 	sentry.patrol_path = path
 	sentry.speed = speed
 	sentry.position = points[0]
@@ -76,4 +82,40 @@ func _check_speed(points: Array[Vector2], speed: float, delta: float) -> void:
 				% [points[1], speed, arrivals, expected]
 			)
 		)
+	level.free()
+
+
+func _check_scene_speeds() -> void:
+	var sentry: Node2D = (load(SENTRY_SCENE) as PackedScene).instantiate()
+	if not is_equal_approx(sentry.speed, WALK_SPEED):
+		_failures.append("walk speed %.1f, expected %.1f" % [sentry.speed, WALK_SPEED])
+	if not is_equal_approx(sentry.run_speed, RUN_SPEED):
+		_failures.append("run speed %.1f, expected %.1f" % [sentry.run_speed, RUN_SPEED])
+	sentry.free()
+
+
+## A chasing sentry closes on the player at run_speed, not its walking pace.
+func _check_chase_runs(delta: float) -> void:
+	var level := Node2D.new()
+	root.add_child(level)
+	var player := Node2D.new()
+	player.add_to_group("player")
+	player.position = Vector2(400, 0)
+	level.add_child(player)
+
+	var sentry: Node2D = (load(SENTRY_SCENE) as PackedScene).instantiate()
+	sentry.idle_task = sentry.IdleTasks.CHASE
+	sentry.alertness_state = sentry.AlertnessState.ALERTED
+	sentry.alertness_value = 1.0
+	sentry.set_physics_process(false)
+	level.add_child(sentry)
+	(sentry.get_node("RigidBody2D") as RigidBody2D).freeze = true
+
+	var frames := int(1.0 / delta)
+	for i in frames:
+		sentry._physics_process(delta)
+	var moved: float = sentry.position.x
+	var expected: float = sentry.run_speed * frames * delta
+	if sentry.idle_task != sentry.IdleTasks.CHASE or absf(moved - expected) > 1.0:
+		_failures.append("chase moved %.1f px in 1 s, expected %.1f" % [moved, expected])
 	level.free()

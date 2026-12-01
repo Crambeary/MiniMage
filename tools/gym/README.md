@@ -3,8 +3,8 @@
 Run `godot --path . res://tools/gym/movement_gym.tscn` with Godot 4.7.2 to
 play the current level with floating touch controls and tuning sliders. Drag on
 the left to move; scroll the panel on the right. NPC speed is a multiplier of
-each sentry's configured speed. Reset restores the values loaded from the game
-scenes and input map. Changes last only for this run.
+each sentry's configured walk and run speeds. Reset restores the values loaded
+from the game scenes and input map. Changes last only for this run.
 
 To build a standalone Web export, run `tools/gym/export-web.sh`. It exports to
 `build/gym`; pass a directory as the first argument to choose another location.
