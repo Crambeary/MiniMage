@@ -4,8 +4,9 @@ signal player_detected(detector, detection_level)
 signal player_detection_lost(detector)
 signal player_caught(catcher)
 signal player_surprised(surpriser)
+signal player_heard(listener, noise_position)
 
-enum IdleTasks { PATROL, WAIT, INVESTIGATE_LKP, CHASE }
+enum IdleTasks { PATROL, WAIT, INVESTIGATE_LKP, CHASE, SEARCH }
 enum AlertnessState { IDLE, SUSPICIOUS, ALERTED }
 
 const STATUS_BAR_SCENE: PackedScene = preload("res://assets/scenes/ui/status_bar.tscn")
@@ -57,6 +58,36 @@ const BODY_CENTER_OFFSET := Vector2(0.0, -8.0)
 ## Optional override: x is distance / sight range (0..1), y is the multiplier.
 @export var detection_distance_curve: Curve
 
+@export_group("Player Movement")
+## The player's top speed in px/s; movement visibility scales against it.
+@export var player_reference_speed: float = 100.0
+## Sight meter multiplier when the player stands still.
+@export_range(0.0, 3.0, 0.05) var still_visibility_multiplier: float = 0.5
+## Sight meter multiplier when the player moves at player_reference_speed.
+@export_range(0.0, 3.0, 0.05) var full_speed_visibility_multiplier: float = 1.25
+
+@export_group("Hearing")
+## The player makes noise while moving at or above this speed, in px/s.
+@export var noise_speed_threshold: float = 80.0
+## Noise within this distance of the sentry is heard, even from behind.
+@export_range(0.0, 400.0, 1.0) var hearing_radius: float = 80.0
+## Hearing radius multiplier when a wall stands between the sentry and the noise.
+@export_range(0.0, 1.0, 0.05) var wall_hearing_multiplier: float = 0.5
+## Alertness gained per second while the sentry keeps hearing the player.
+@export_range(0.0, 2.0, 0.05) var noise_alertness_rate: float = 0.2
+
+@export_group("Chase And Search")
+## Seconds a chasing sentry keeps tracking the player after losing sight.
+@export_range(0.0, 5.0, 0.05) var chase_memory: float = 0.75
+## Seconds spent searching at the last known position before giving up.
+@export_range(0.0, 30.0, 0.5) var search_duration: float = 5.0
+## How far the view sweeps to each side while searching, in degrees.
+@export_range(0.0, 180.0, 5.0) var search_sweep_degrees: float = 60.0
+## Sweeps per second while searching (one sweep = left and back).
+@export_range(0.0, 3.0, 0.05) var search_sweeps_per_second: float = 0.5
+## Sight meter multiplier for the rest of the level once a sentry has searched.
+@export_range(1.0, 5.0, 0.05) var agitated_detection_multiplier: float = 1.5
+
 @export_group("Surprise")
 ## Player within this distance of the sentry's body counts as touching it.
 @export_range(0.0, 64.0, 0.5) var touch_distance: float = 12.0
@@ -81,6 +112,13 @@ var _detection_time: float = 0.0
 var _has_started_turning: bool = false
 var _surprise_time_left: float = 0.0
 var _patrol_step: int = 1
+## True once this sentry has lost the player after a chase; it stays sharper.
+var is_agitated: bool = false
+var _chase_memory_left: float = 0.0
+var _search_time_left: float = 0.0
+var _search_base_rotation: float = 0.0
+var _player_previous_position: Vector2 = Vector2.ZERO
+var _player_speed: float = 0.0
 
 @onready var vision_manager: VisionManager = $VisionManager
 @onready var animated_sprite_2d: AnimatedSprite2D = $AnimatedSprite2D
@@ -201,7 +239,7 @@ func update_alert_state(new_state: AlertnessState) -> void:
 		AlertnessState.ALERTED:
 			question_mark.visible = false
 			exclamation.visible = true
-			idle_task = IdleTasks.CHASE
+			_start_chase()
 
 
 func _ready() -> void:
@@ -217,6 +255,8 @@ func _ready() -> void:
 	print("Sentry _ready: STATUS_BAR_SCENE loaded successfully.")
 
 	player = get_tree().get_first_node_in_group("player")
+	if is_instance_valid(player):
+		_player_previous_position = player.global_position
 	# The sight ray starts on the sentry's own body; never let that body block it.
 	vision_manager.ray_cast_2d.add_exception($RigidBody2D)
 
@@ -310,6 +350,7 @@ func _end_surprise(player_in_reach: bool) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_track_player_speed(delta)
 	if _update_surprise(delta):
 		return
 
@@ -374,14 +415,32 @@ func _physics_process(delta: float) -> void:
 	elif idle_task == IdleTasks.CHASE:
 		_chase_player(delta)
 
+	elif idle_task == IdleTasks.SEARCH:
+		_search(delta)
+
+	var player_is_currently_visible := false
 	if is_instance_valid(vision_manager) and is_instance_valid(player):
-		var player_is_currently_visible: bool = vision_manager.can_see_point(player.global_position)
+		player_is_currently_visible = vision_manager.can_see_point(player.global_position)
 		_on_vision_manager_player_visibility_updated(player_is_currently_visible, delta)
+		if player_is_currently_visible and idle_task == IdleTasks.SEARCH:
+			_start_chase()
+		elif not player_is_currently_visible:
+			_update_hearing(delta)
 
 	_handle_alertness_cooldown(delta)
 	update_alertness()
 
 
+func _start_chase() -> void:
+	idle_task = IdleTasks.CHASE
+	_chase_memory_left = chase_memory
+	_search_time_left = 0.0
+	if is_instance_valid(player) and _player_was_visible_last_frame:
+		player_last_known_position = player.global_position
+
+
+## Runs at the player while it can see them (plus chase_memory seconds), then
+## runs to where it last knew they were and searches there.
 func _chase_player(delta: float) -> void:
 	if _has_caught_player or not is_instance_valid(player):
 		return
@@ -391,8 +450,26 @@ func _chase_player(delta: float) -> void:
 		idle_task = IdleTasks.WAIT
 		player_caught.emit(self)
 		return
-	dir = to_player.normalized()
-	var step := minf(maxf(run_speed * delta, 0.0), to_player.length() - CATCH_DISTANCE)
+	if _player_was_visible_last_frame:
+		_chase_memory_left = chase_memory
+	else:
+		_chase_memory_left = maxf(_chase_memory_left - delta, 0.0)
+	var target: Vector2
+	var stop_short: float
+	if _chase_memory_left > 0.0:
+		player_last_known_position = player.global_position
+		target = player.global_position
+		stop_short = CATCH_DISTANCE
+	else:
+		target = player_last_known_position
+		stop_short = 0.0
+	var to_target: Vector2 = target - global_position
+	if to_target.length() <= maxf(stop_short, 0.5):
+		if _chase_memory_left <= 0.0:
+			_start_search()
+		return
+	dir = to_target.normalized()
+	var step := minf(maxf(run_speed * delta, 0.0), to_target.length() - stop_short)
 	global_position += dir * step
 	set_vision_direction(dir)
 	_last_movement_dir = dir
@@ -403,6 +480,113 @@ func _chase_player(delta: float) -> void:
 		animated_sprite_2d.play("walk_down")
 	else:
 		animated_sprite_2d.play("walk_up")
+
+
+func _start_search() -> void:
+	idle_task = IdleTasks.SEARCH
+	_search_time_left = search_duration
+	_search_base_rotation = vision_manager.rotation
+	_play_idle_animation()
+
+
+## Stands at the last known position sweeping its view, then gives up.
+func _search(delta: float) -> void:
+	_search_time_left -= delta
+	var elapsed := search_duration - _search_time_left
+	var sweep := sin(elapsed * TAU * search_sweeps_per_second)
+	vision_manager.rotation = _search_base_rotation + deg_to_rad(search_sweep_degrees) * sweep
+	_play_idle_animation()
+	if _search_time_left <= 0.0:
+		_end_search()
+
+
+func _end_search() -> void:
+	_search_time_left = 0.0
+	is_agitated = true
+	# Let the leftover meter cool off normally once it is back on patrol.
+	was_player_seen = true
+	is_in_cooldown = false
+	cooldown_timer = 0.0
+	# Drop just under suspicion so update_alertness() returns it to its patrol.
+	alertness_value = maxf(suspicion_threshold - 0.01, 0.0)
+	idle_task = IdleTasks.PATROL
+	update_alertness()
+	emit_signal("player_detection_lost", self)
+
+
+func _track_player_speed(delta: float) -> void:
+	if not is_instance_valid(player) or delta <= 0.0:
+		_player_speed = 0.0
+		return
+	var moved := player.global_position.distance_to(_player_previous_position)
+	_player_previous_position = player.global_position
+	_player_speed = moved / delta
+
+
+## The player's speed in px/s as this sentry saw it over the last physics step.
+func get_player_speed() -> float:
+	return _player_speed
+
+
+func get_movement_visibility_multiplier() -> float:
+	if player_reference_speed <= 0.0:
+		return full_speed_visibility_multiplier
+	var t := clampf(_player_speed / player_reference_speed, 0.0, 1.0)
+	return lerpf(still_visibility_multiplier, full_speed_visibility_multiplier, t)
+
+
+func is_player_noisy() -> bool:
+	return is_instance_valid(player) and _player_speed >= noise_speed_threshold
+
+
+func can_hear_player() -> bool:
+	if not is_player_noisy() or hearing_radius <= 0.0:
+		return false
+	var distance := _distance_to_player_body()
+	if distance > hearing_radius:
+		return false
+	if distance <= hearing_radius * wall_hearing_multiplier:
+		return true
+	return not _wall_between(global_position + BODY_CENTER_OFFSET, player.global_position)
+
+
+func _wall_between(from: Vector2, to: Vector2) -> bool:
+	var space_state := get_world_2d().direct_space_state
+	if space_state == null:
+		return false
+	var query := PhysicsRayQueryParameters2D.create(from, to, obstacle_collision_mask)
+	query.exclude = [$RigidBody2D.get_rid()]
+	return not space_state.intersect_ray(query).is_empty()
+
+
+## Noise jumps an unaware sentry to suspicious and turns it toward the sound;
+## while chasing or searching it tells the sentry where the player went.
+func _update_hearing(delta: float) -> void:
+	if not can_hear_player():
+		return
+	var noise_position: Vector2 = player.global_position
+	player_last_known_position = noise_position
+	match idle_task:
+		IdleTasks.CHASE:
+			pass  # Running to player_last_known_position keeps it on the trail.
+		IdleTasks.SEARCH:
+			_start_chase()
+			_chase_memory_left = 0.0
+		_:
+			if not _has_started_turning:
+				set_vision_direction(noise_position - global_position)
+			was_player_seen = true
+			is_in_cooldown = false
+			cooldown_timer = 0.0
+			alertness_value = maxf(alertness_value, suspicion_threshold)
+			alertness_value = minf(alertness_value + noise_alertness_rate * delta, 1.0)
+			if (
+				alertness_state == AlertnessState.SUSPICIOUS
+				and idle_task == IdleTasks.WAIT
+				and global_position.distance_to(noise_position) > 10.0
+			):
+				idle_task = IdleTasks.INVESTIGATE_LKP
+	player_heard.emit(self, noise_position)
 
 
 func _on_vision_manager_player_visibility_updated(p_is_visible: bool, delta: float) -> void:
@@ -416,7 +600,10 @@ func _on_vision_manager_player_visibility_updated(p_is_visible: bool, delta: flo
 			_turn_toward_player(delta)
 
 		var detection_multiplier: float = (
-			_get_detection_speed_multiplier() * get_distance_detection_multiplier()
+			_get_detection_speed_multiplier()
+			* get_distance_detection_multiplier()
+			* get_movement_visibility_multiplier()
+			* (agitated_detection_multiplier if is_agitated else 1.0)
 		)
 
 		if alertness_value < suspicion_threshold:
@@ -505,6 +692,9 @@ func _turn_toward_player(delta: float) -> void:
 
 
 func _handle_alertness_cooldown(delta: float) -> void:
+	# A sentry on your trail holds its alert until its search ends.
+	if idle_task == IdleTasks.CHASE or idle_task == IdleTasks.SEARCH:
+		return
 	if is_in_cooldown:
 		var active_cooldown_rate: float = idle_cooldown_rate
 		if alertness_value >= suspicion_threshold:
