@@ -17,7 +17,7 @@ const MAIN_ROUTE: Array[Vector2] = [
 const SECONDS := 4.0
 const SENTRY_SCENE := "res://assets/scenes/characters/sentry.tscn"
 const WALK_SPEED := 50.0
-const RUN_SPEED := 100.0
+const RUN_SPEED := 75.0
 
 var _failures: PackedStringArray = PackedStringArray()
 
@@ -110,6 +110,9 @@ func _check_chase_runs(delta: float) -> void:
 	sentry.set_physics_process(false)
 	level.add_child(sentry)
 	(sentry.get_node("RigidBody2D") as RigidBody2D).freeze = true
+	# Out of sight, the chase runs at the player's last known position.
+	sentry._start_chase()
+	sentry.player_last_known_position = player.global_position
 
 	var frames := int(1.0 / delta)
 	for i in frames:
