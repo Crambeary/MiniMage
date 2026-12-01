@@ -9,6 +9,7 @@ var mover: TopDownCharacterMover
 var stick: FloatingJoystick
 var sentries: Array[Node] = []
 var sentry_speeds: Array[float] = []
+var sentry_run_speeds: Array[float] = []
 var defaults: Dictionary = {}
 var input_deadzone_defaults: Dictionary = {}
 var sliders: Dictionary = {}
@@ -28,6 +29,7 @@ func _ready() -> void:
 		if level.is_ancestor_of(sentry):
 			sentries.append(sentry)
 			sentry_speeds.append(sentry.speed)
+			sentry_run_speeds.append(sentry.run_speed)
 	for action in ACTIONS:
 		input_deadzone_defaults[action] = InputMap.action_get_deadzone(action)
 	defaults = {
@@ -103,6 +105,7 @@ func _set_value(key: String, value: float) -> void:
 			for i in sentries.size():
 				if is_instance_valid(sentries[i]):
 					sentries[i].speed = sentry_speeds[i] * value
+					sentries[i].run_speed = sentry_run_speeds[i] * value
 	_recalculate_mover()
 	_update_label(key, value)
 

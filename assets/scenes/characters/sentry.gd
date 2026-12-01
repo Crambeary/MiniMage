@@ -44,7 +44,10 @@ const BODY_CENTER_OFFSET := Vector2(0.0, -8.0)
 @export var suspicious_cooldown_delay: float = 5.0
 @export var suspicious_cooldown_rate: float = 0.05
 @export var obstacle_collision_mask: int = 1
-@export var speed: float = 10.0
+## Walking pace on patrol and while investigating, in px/s.
+@export var speed: float = 50.0
+## Running pace while chasing the player, in px/s.
+@export var run_speed: float = 100.0
 
 @export_group("Detection Distance")
 ## Detection speed multiplier when the player is right next to the sentry.
@@ -320,7 +323,9 @@ func _physics_process(delta: float) -> void:
 		dir = (target - global_position).normalized()
 
 		if global_position.distance_to(target) > 0.5:
-			global_position += dir * speed * delta
+			# Never step past the waypoint: a step longer than the arrival radius
+			# would overshoot it every frame and jitter in place.
+			global_position = global_position.move_toward(target, speed * delta)
 			if not _has_started_turning:
 				set_vision_direction(dir)
 			_last_movement_dir = dir
@@ -387,7 +392,8 @@ func _chase_player(delta: float) -> void:
 		player_caught.emit(self)
 		return
 	dir = to_player.normalized()
-	global_position += dir * minf(maxf(speed * delta, 0.0), to_player.length() - CATCH_DISTANCE)
+	var step := minf(maxf(run_speed * delta, 0.0), to_player.length() - CATCH_DISTANCE)
+	global_position += dir * step
 	set_vision_direction(dir)
 	_last_movement_dir = dir
 	if absf(dir.x) > absf(dir.y):
