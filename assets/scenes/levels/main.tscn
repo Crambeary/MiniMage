@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=4 uid="uid://b82ljks0hknpj"]
+[gd_scene load_steps=14 format=4 uid="uid://b82ljks0hknpj"]
 
 [ext_resource type="PackedScene" uid="uid://b0blgbxf1vgsh" path="res://assets/scenes/characters/player.tscn" id="1_l3887"]
 [ext_resource type="Script" uid="uid://dawy80ds4ku5r" path="res://assets/scripts/Waypoint2D.gd" id="2_07mv4"]
@@ -7,6 +7,7 @@
 [ext_resource type="Script" uid="uid://dg5sfcbymcey7" path="res://assets/scripts/level_change.gd" id="5_snkx0"]
 [ext_resource type="PackedScene" uid="uid://cvmuna5eakt7q" path="res://assets/scenes/environment/torch.tscn" id="6_i66uq"]
 [ext_resource type="Script" uid="uid://cu25arjndhx4d" path="res://assets/scripts/patrol_path_2d.gd" id="patrol_path_2d"]
+[ext_resource type="Script" uid="uid://dkye47uh6ukyw" path="res://assets/scripts/level_navigation.gd" id="9_levelnav"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_4pjnc"]
 
@@ -34,6 +35,11 @@ tile_map_data = PackedByteArray("AADw//f/AAACAAQAAADv//f/AAACAAQAAADu//f/AAACAAQ
 
 [node name="Objects" parent="Tiles" instance=ExtResource("2_snkx0")]
 tile_map_data = PackedByteArray("AAD+/wAAAAAWAAAAAAD///7/AAAVAAAAAAD+////AAAWAAAAAAD+//7/AAAWAAAAAAD+//3/AAAWAAAAAADm//v/AAAXAAMAAADm//r/AAAKAAUAAADm//n/AAAKAAUAAAD8//v/AAAXAAYAAADl//3/AAAWAAAAAADl//7/AAAWAAAAAADl////AAAWAAAAAADx//3/AAAWAAAAAADy//z/AAAVAAAAAADt//7/AAAVAAQAAAD2//7/AAARAAQAAAA=")
+
+[node name="Navigation" type="NavigationRegion2D" parent="." node_paths=PackedStringArray("floor_layer", "obstacle_root")]
+script = ExtResource("9_levelnav")
+floor_layer = NodePath("../Tiles/Floor")
+obstacle_root = NodePath("../Tiles")
 
 [node name="Player" parent="." instance=ExtResource("1_l3887")]
 position = Vector2(-464, -24)
