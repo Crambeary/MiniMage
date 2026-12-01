@@ -57,6 +57,14 @@ const BODY_CENTER_OFFSET := Vector2(0.0, -8.0)
 ## Optional override: x is distance / sight range (0..1), y is the multiplier.
 @export var detection_distance_curve: Curve
 
+@export_group("Off Screen")
+## Sight range in px for a sentry the player can't see on screen. Keep it below
+## half the screen height (about 108 px) so an off-screen sentry only spots a
+## player right next to it; raise it to make off-screen sentries sharper.
+@export_range(0.0, 500.0, 4.0) var off_screen_sight_range: float = 96.0
+## A sentry counts as on screen once its centre is this far inside the view edge.
+@export_range(0.0, 64.0, 1.0) var on_screen_margin: float = 8.0
+
 @export_group("Player Movement")
 ## The player's top speed in px/s; movement visibility scales against it.
 @export var player_reference_speed: float = 100.0
@@ -409,7 +417,10 @@ func _physics_process(delta: float) -> void:
 
 	var player_is_currently_visible := false
 	if is_instance_valid(vision_manager) and is_instance_valid(player):
-		player_is_currently_visible = vision_manager.can_see_point(player.global_position)
+		player_is_currently_visible = (
+			vision_manager.can_see_point(player.global_position)
+			and _is_within_sight_range(player.global_position)
+		)
 		_on_vision_manager_player_visibility_updated(player_is_currently_visible, delta)
 		if player_is_currently_visible and idle_task == IdleTasks.SEARCH:
 			_start_chase()
@@ -588,6 +599,28 @@ func _get_detection_speed_multiplier() -> float:
 		return 1.0
 	var center_weight: float = 1.0 - clampf(facing_angle / half_arc, 0.0, 1.0)
 	return lerpf(1.0, center_speed_multiplier, center_weight)
+
+
+## True when the player's camera shows this sentry, or when there is no camera.
+func is_on_screen() -> bool:
+	var camera := get_viewport().get_camera_2d()
+	if camera == null:
+		return true
+	var view_size: Vector2 = camera.get_viewport_rect().size / camera.zoom
+	var view := Rect2(camera.get_screen_center_position() - view_size / 2.0, view_size)
+	return view.grow(-on_screen_margin).has_point(global_position)
+
+
+## How far this sentry can see right now: its full range on screen, less off it.
+func get_sight_range() -> float:
+	if is_on_screen():
+		return vision_manager.cant_see_past_dist
+	return minf(off_screen_sight_range, vision_manager.cant_see_past_dist)
+
+
+func _is_within_sight_range(point: Vector2) -> bool:
+	var sight_range := get_sight_range()
+	return vision_manager.global_position.distance_squared_to(point) <= sight_range * sight_range
 
 
 func get_distance_detection_multiplier() -> float:
