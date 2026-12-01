@@ -17,7 +17,7 @@ const MAIN_ROUTE: Array[Vector2] = [
 const SECONDS := 4.0
 const SENTRY_SCENE := "res://assets/scenes/characters/sentry.tscn"
 const WALK_SPEED := 50.0
-const RUN_SPEED := 100.0
+const RUN_SPEED := 75.0
 
 var _failures: PackedStringArray = PackedStringArray()
 

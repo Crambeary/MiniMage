@@ -47,7 +47,7 @@ const BODY_CENTER_OFFSET := Vector2(0.0, -8.0)
 ## Walking pace on patrol and while investigating, in px/s.
 @export var speed: float = 50.0
 ## Running pace while chasing the player, in px/s.
-@export var run_speed: float = 100.0
+@export var run_speed: float = 75.0
 
 @export_group("Detection Distance")
 ## Detection speed multiplier when the player is right next to the sentry.
