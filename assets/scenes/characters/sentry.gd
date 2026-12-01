@@ -7,6 +7,9 @@ signal player_surprised(surpriser)
 
 enum IdleTasks { PATROL, WAIT, INVESTIGATE_LKP, CHASE, SEARCH }
 enum AlertnessState { IDLE, SUSPICIOUS, ALERTED }
+## What one _nav_step() call did: stepped (dir holds the heading), reached the
+## end of its path, or is waiting for the level's navigation to sync.
+enum NavStep { MOVED, ARRIVED, WAITING }
 
 const STATUS_BAR_SCENE: PackedScene = preload("res://assets/scenes/ui/status_bar.tscn")
 const STATUS_BAR_Y_OFFSET_FROM_SPRITE_TOP: float = -10.0
@@ -132,7 +135,6 @@ var _player_speed: float = 0.0
 var _nav_path := PackedVector2Array()
 var _nav_path_target := Vector2.INF
 var _nav_replan_left: float = 0.0
-var _nav_waiting: bool = false
 
 @onready var vision_manager: VisionManager = $VisionManager
 @onready var animated_sprite_2d: AnimatedSprite2D = $AnimatedSprite2D
@@ -377,27 +379,12 @@ func _physics_process(delta: float) -> void:
 		var target = get_current_waypoint().global_position
 		dir = (target - global_position).normalized()
 
-		var step_dir := Vector2.ZERO
-		_nav_waiting = false
+		var step := NavStep.ARRIVED
 		if global_position.distance_to(target) > 0.5:
-			step_dir = _nav_step(target, speed, delta)
-		if step_dir != Vector2.ZERO:
-			dir = step_dir
-			if not _has_started_turning:
-				set_vision_direction(dir)
-			_last_movement_dir = dir
-
-			if dir.x <= -0.5:
-				animated_sprite_2d.flip_h = true
-				animated_sprite_2d.play("walk_side")
-			elif dir.x >= 0.5:
-				animated_sprite_2d.flip_h = false
-				animated_sprite_2d.play("walk_side")
-			if dir.y >= 0.5:
-				animated_sprite_2d.play("walk_down")
-			elif dir.y <= -0.5:
-				animated_sprite_2d.play("walk_up")
-		elif not _nav_waiting:
+			step = _nav_step(target, speed, delta)
+		if step == NavStep.MOVED:
+			_walk_facing(dir)
+		elif step == NavStep.ARRIVED:
 			handle_waypoint_action(get_current_waypoint())
 			var next := patrol_path.next(current_index, _patrol_step)
 			current_index = next.x
@@ -406,25 +393,10 @@ func _physics_process(delta: float) -> void:
 	elif idle_task == IdleTasks.INVESTIGATE_LKP:
 		var target_position = player_last_known_position
 
-		var step_dir := _nav_step(target_position, speed, delta, 10.0)
-
-		if step_dir != Vector2.ZERO:
-			dir = step_dir
-			if not _has_started_turning:
-				set_vision_direction(dir)
-			_last_movement_dir = dir
-
-			if dir.x <= -0.5:
-				animated_sprite_2d.flip_h = true
-				animated_sprite_2d.play("walk_side")
-			elif dir.x >= 0.5:
-				animated_sprite_2d.flip_h = false
-				animated_sprite_2d.play("walk_side")
-			if dir.y >= 0.5:
-				animated_sprite_2d.play("walk_down")
-			elif dir.y <= -0.5:
-				animated_sprite_2d.play("walk_up")
-		elif not _nav_waiting:
+		var step := _nav_step(target_position, speed, delta, 10.0)
+		if step == NavStep.MOVED:
+			_walk_facing(dir)
+		elif step == NavStep.ARRIVED:
 			idle_task = IdleTasks.WAIT
 
 	elif idle_task == IdleTasks.CHASE:
@@ -479,12 +451,11 @@ func _chase_player(delta: float) -> void:
 	else:
 		target = player_last_known_position
 		stop_short = 0.0
-	var step_dir := _nav_step(target, run_speed, delta, stop_short)
-	if step_dir == Vector2.ZERO:
-		if _chase_memory_left <= 0.0 and not _nav_waiting:
+	var step := _nav_step(target, run_speed, delta, stop_short)
+	if step != NavStep.MOVED:
+		if step == NavStep.ARRIVED and _chase_memory_left <= 0.0:
 			_start_search()
 		return
-	dir = step_dir
 	set_vision_direction(dir)
 	_last_movement_dir = dir
 	if absf(dir.x) > absf(dir.y):
@@ -496,7 +467,9 @@ func _chase_player(delta: float) -> void:
 		animated_sprite_2d.play("walk_up")
 
 
-func _nav_step(target: Vector2, move_speed: float, delta: float, stop_short := 0.0) -> Vector2:
+## Moves up to move_speed * delta along a path to target, stopping stop_short
+## px before its end. On MOVED, dir holds the heading of this step.
+func _nav_step(target: Vector2, move_speed: float, delta: float, stop_short := 0.0) -> NavStep:
 	_nav_replan_left -= delta
 	if (
 		_nav_path.is_empty()
@@ -506,9 +479,8 @@ func _nav_step(target: Vector2, move_speed: float, delta: float, stop_short := 0
 		_nav_path = _plan_path(target)
 		_nav_path_target = target
 		_nav_replan_left = nav_replan_interval
-	_nav_waiting = _nav_path.is_empty()
-	if _nav_waiting:
-		return Vector2.ZERO
+	if _nav_path.is_empty():
+		return NavStep.WAITING
 
 	while _nav_path.size() > 1 and global_position.distance_to(_nav_path[0]) <= NAV_EPSILON:
 		_nav_path.remove_at(0)
@@ -516,7 +488,7 @@ func _nav_step(target: Vector2, move_speed: float, delta: float, stop_short := 0
 	for i in range(1, _nav_path.size()):
 		remaining += _nav_path[i - 1].distance_to(_nav_path[i])
 	if remaining <= maxf(stop_short, 0.5) + NAV_EPSILON:
-		return Vector2.ZERO
+		return NavStep.ARRIVED
 
 	var budget := minf(maxf(move_speed * delta, 0.0), remaining - stop_short)
 	var step_dir := Vector2.ZERO
@@ -538,7 +510,28 @@ func _nav_step(target: Vector2, move_speed: float, delta: float, stop_short := 0
 		else:
 			global_position += to_corner / length * budget
 			budget = 0.0
-	return step_dir
+	if step_dir == Vector2.ZERO:
+		return NavStep.ARRIVED
+	dir = step_dir
+	return NavStep.MOVED
+
+
+## Turns the view (unless already turning toward the player) and plays the walk
+## animation for heading, as patrol and investigate do each step.
+func _walk_facing(heading: Vector2) -> void:
+	if not _has_started_turning:
+		set_vision_direction(heading)
+	_last_movement_dir = heading
+	if heading.x <= -0.5:
+		animated_sprite_2d.flip_h = true
+		animated_sprite_2d.play("walk_side")
+	elif heading.x >= 0.5:
+		animated_sprite_2d.flip_h = false
+		animated_sprite_2d.play("walk_side")
+	if heading.y >= 0.5:
+		animated_sprite_2d.play("walk_down")
+	elif heading.y <= -0.5:
+		animated_sprite_2d.play("walk_up")
 
 
 func _plan_path(target: Vector2) -> PackedVector2Array:
