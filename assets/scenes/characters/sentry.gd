@@ -16,6 +16,7 @@ const SUSPICIOUS_COLOR := Color.YELLOW
 const ALERTED_COLOR := Color.RED
 const SURPRISED_COLOR := Color.ORANGE
 const CATCH_DISTANCE: float = 8.0
+const NAV_EPSILON: float = 0.01
 # Centre of the sentry's body capsule, measured from its feet.
 const BODY_CENTER_OFFSET := Vector2(0.0, -8.0)
 
@@ -58,8 +59,8 @@ const BODY_CENTER_OFFSET := Vector2(0.0, -8.0)
 @export var detection_distance_curve: Curve
 
 @export_group("Navigation")
-## Walk around walls and objects using the level's LevelNavigation (#37).
-## Without one (tests, bare scenes) sentries walk straight as before.
+## Walk around walls and objects using the level's LevelNavigation.
+## Without one sentries walk straight.
 @export var use_navigation: bool = true
 ## Seconds between path re-plans while the target stays put.
 @export_range(0.05, 2.0, 0.05) var nav_replan_interval: float = 0.25
@@ -131,7 +132,6 @@ var _player_speed: float = 0.0
 var _nav_path := PackedVector2Array()
 var _nav_path_target := Vector2.INF
 var _nav_replan_left: float = 0.0
-## True while the level's navigation hasn't synced; a ZERO step then isn't arrival.
 var _nav_waiting: bool = false
 
 @onready var vision_manager: VisionManager = $VisionManager
@@ -380,9 +380,6 @@ func _physics_process(delta: float) -> void:
 		var step_dir := Vector2.ZERO
 		_nav_waiting = false
 		if global_position.distance_to(target) > 0.5:
-			# Never steps past the waypoint (a step longer than the arrival radius
-			# would overshoot it every frame and jitter in place). ZERO means the
-			# waypoint, or the nearest point it can reach, has been reached.
 			step_dir = _nav_step(target, speed, delta)
 		if step_dir != Vector2.ZERO:
 			dir = step_dir
@@ -499,9 +496,6 @@ func _chase_player(delta: float) -> void:
 		animated_sprite_2d.play("walk_up")
 
 
-## Moves up to move_speed * delta along a path to target, stopping stop_short
-## px before its end. Returns the direction of this step, or ZERO once arrived
-## (or while the level's navigation is still syncing).
 func _nav_step(target: Vector2, move_speed: float, delta: float, stop_short := 0.0) -> Vector2:
 	_nav_replan_left -= delta
 	if (
@@ -516,13 +510,12 @@ func _nav_step(target: Vector2, move_speed: float, delta: float, stop_short := 0
 	if _nav_waiting:
 		return Vector2.ZERO
 
-	while _nav_path.size() > 1 and global_position.distance_to(_nav_path[0]) <= 0.01:
+	while _nav_path.size() > 1 and global_position.distance_to(_nav_path[0]) <= NAV_EPSILON:
 		_nav_path.remove_at(0)
 	var remaining := global_position.distance_to(_nav_path[0])
 	for i in range(1, _nav_path.size()):
 		remaining += _nav_path[i - 1].distance_to(_nav_path[i])
-	# The small tolerance stops float error leaving a sliver that never closes.
-	if remaining <= maxf(stop_short, 0.5) + 0.01:
+	if remaining <= maxf(stop_short, 0.5) + NAV_EPSILON:
 		return Vector2.ZERO
 
 	var budget := minf(maxf(move_speed * delta, 0.0), remaining - stop_short)
@@ -530,7 +523,7 @@ func _nav_step(target: Vector2, move_speed: float, delta: float, stop_short := 0
 	while budget > 0.0 and not _nav_path.is_empty():
 		var to_corner: Vector2 = _nav_path[0] - global_position
 		var length := to_corner.length()
-		if length <= 0.01:
+		if length <= NAV_EPSILON:
 			if _nav_path.size() == 1:
 				break
 			_nav_path.remove_at(0)
@@ -548,11 +541,9 @@ func _nav_step(target: Vector2, move_speed: float, delta: float, stop_short := 0
 	return step_dir
 
 
-## Corners from here to target around walls and objects, ending on target when
-## it is reachable. Straight to target when the level has no navigation.
 func _plan_path(target: Vector2) -> PackedVector2Array:
 	var straight := PackedVector2Array([target])
-	if not use_navigation or not is_inside_tree():
+	if not use_navigation:
 		return straight
 	var map := get_world_2d().navigation_map
 	if NavigationServer2D.map_get_regions(map).is_empty():

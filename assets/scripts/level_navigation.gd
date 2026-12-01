@@ -1,13 +1,11 @@
 class_name LevelNavigation
 extends NavigationRegion2D
 
-## Bakes the walkable area for sentries when the level loads (#37).
+## Bakes the walkable area for sentries when the level loads.
 ##
 ## The outline is the Floor layer's used rect. Every static collider on
 ## obstacle_collision_mask under the level's Tiles node (walls, crates, pots...)
 ## is cut out, grown by agent_radius, so a sentry's feet keep clear of it.
-## Baking at runtime keeps the mesh in step with tile edits: no hand-drawn
-## navigation polygons to forget.
 
 ## The level's Floor layer; its used rect is the walkable outline.
 @export var floor_layer: TileMapLayer
@@ -41,14 +39,16 @@ func bake_now() -> void:
 	navigation_polygon = nav_polygon
 
 
-## Floor used rect in this region's local space, as a closed outline.
 func _floor_outline() -> PackedVector2Array:
 	var cells: Rect2i = floor_layer.get_used_rect()
 	var half_tile := Vector2(floor_layer.tile_set.tile_size) / 2.0
 	var top_left := floor_layer.map_to_local(cells.position) - half_tile
 	var bottom_right := floor_layer.map_to_local(cells.end - Vector2i.ONE) + half_tile
 	var corners := [
-		top_left, Vector2(bottom_right.x, top_left.y), bottom_right, Vector2(top_left.x, bottom_right.y)
+		top_left,
+		Vector2(bottom_right.x, top_left.y),
+		bottom_right,
+		Vector2(top_left.x, bottom_right.y)
 	]
 	var outline := PackedVector2Array()
 	for corner in corners:
