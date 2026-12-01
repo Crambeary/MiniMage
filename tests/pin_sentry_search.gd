@@ -1,29 +1,20 @@
 extends SceneTree
 
 ## Pins the #34 detection prototype (Dishonored/Hitman style):
-## - a fast-moving player is heard from behind; a slow one is not
 ## - a moving player fills the sight meter faster than a still one
 ## - a chase that loses sight runs to the last known position, not the live one,
 ##   searches there, then returns to patrol agitated
 ## - an agitated sentry fills its sight meter faster
 ## Each scenario sits far from the others and gives its sentry its own player.
 ## Sentries are freed once checked: a catch would pause the tree (caught moment).
-## Run: godot --headless --path . -s tests/pin_sentry_hearing_search.gd   (exit 0 = pass)
+## Run: godot --headless --path . -s tests/pin_sentry_search.gd   (exit 0 = pass)
 
 const SENTRY_SCENE := "res://assets/scenes/characters/sentry.tscn"
 const FAST := 90.0
-const SLOW := 40.0
 
 var _level: Node2D
 var _elapsed := 0.0
 var _failures := PackedStringArray()
-
-# Hearing
-var _hear_sentry: Node2D
-var _hear_player: Node2D
-var _quiet_sentry: Node2D
-var _quiet_player: Node2D
-var _heard_signal := false
 
 # Movement visibility
 var _still_sentry: Node2D
@@ -64,13 +55,6 @@ func _init() -> void:
 func _setup() -> void:
 	_level = Node2D.new()
 	root.add_child(_level)
-
-	# Player behind the sentry (sentry looks right), inside hearing range.
-	_hear_player = _add_player(Vector2(-50, -23))
-	_hear_sentry = _add_sentry(Vector2.ZERO, Vector2.RIGHT, _hear_player)
-	_hear_sentry.player_heard.connect(_on_heard)
-	_quiet_player = _add_player(Vector2(950, -23))
-	_quiet_sentry = _add_sentry(Vector2(1000, 0), Vector2.RIGHT, _quiet_player)
 
 	# Players straight ahead at the same distance; one stays still.
 	_still_player = _add_player(Vector2(2120, 0))
@@ -124,8 +108,6 @@ func _physics_process(delta: float) -> bool:
 	if _chase_sentry == null:
 		return false
 	_elapsed += delta
-	_jitter(_hear_player, Vector2(-50, -8), Vector2.DOWN, FAST, 15.0)
-	_jitter(_quiet_player, Vector2(950, -8), Vector2.DOWN, SLOW, 15.0)
 	_jitter(_moving_player, Vector2(3120, 0), Vector2.RIGHT, FAST, 5.0)
 
 	if not _visibility_checked and _elapsed >= 0.4:
@@ -157,9 +139,7 @@ func _physics_process(delta: float) -> bool:
 
 	_step_chase()
 
-	if _elapsed >= 1.0 and not _hear_checked:
-		_check_quiet()
-	if _chase_done and _hear_checked:
+	if _chase_done:
 		_finish()
 		return true
 	if _elapsed > 12.0:
@@ -172,31 +152,6 @@ func _physics_process(delta: float) -> bool:
 		_finish()
 		return true
 	return false
-
-
-var _hear_checked := false
-var _heard_alertness := 0.0
-
-
-## The first time it hears the player the sentry must jump to suspicious.
-func _on_heard(_listener: Node, _at: Vector2) -> void:
-	if _heard_signal:
-		return
-	_heard_signal = true
-	_heard_alertness = _hear_sentry.alertness_value
-	if _heard_alertness < _hear_sentry.suspicion_threshold:
-		_failures.append("hearing left alertness at %.3f, below suspicion" % _heard_alertness)
-	_hear_sentry.queue_free.call_deferred()
-
-
-func _check_quiet() -> void:
-	_hear_checked = true
-	if not _heard_signal:
-		_failures.append("fast player behind the sentry was never heard")
-	if _quiet_sentry.alertness_value != 0.0:
-		_failures.append(
-			"slow player behind the sentry was noticed, alertness %.3f" % _quiet_sentry.alertness_value
-		)
 
 
 func _step_chase() -> void:
@@ -233,12 +188,10 @@ func _step_chase() -> void:
 func _finish() -> void:
 	print(
 		(
-			"HEARING heard=%.3f quiet=%.3f | VIS still=%.3f moving=%.3f | AGIT calm=%.3f agitated=%.3f"
+			"VIS still=%.3f moving=%.3f | AGIT calm=%.3f agitated=%.3f"
 			+ " | CHASE search=%s closest_new=%.1f agitated=%s"
 		)
 		% [
-			_heard_alertness,
-			_quiet_sentry.alertness_value,
 			_still_alertness,
 			_moving_alertness,
 			_calm_alertness,

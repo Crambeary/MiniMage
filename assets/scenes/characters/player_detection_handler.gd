@@ -11,7 +11,6 @@ var active_arrows: Dictionary = {}
 
 func _ready() -> void:
 	_connect_to_sentries()
-	_add_noise_ring()
 
 	get_tree().node_added.connect(_on_node_added)
 
@@ -63,14 +62,6 @@ func _on_sentry_detection_lost(detector) -> void:
 
 		if debug_mode:
 			print("Arrow removed for detector")
-
-
-func _add_noise_ring() -> void:
-	var owner_node := get_parent()
-	if owner_node is Node2D and owner_node.is_in_group("player"):
-		var ring := NoiseRing.new()
-		ring.name = "NoiseRing"
-		owner_node.add_child.call_deferred(ring)
 
 
 func _connect_to_sentries() -> void:

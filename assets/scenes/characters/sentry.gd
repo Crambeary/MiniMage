@@ -4,7 +4,6 @@ signal player_detected(detector, detection_level)
 signal player_detection_lost(detector)
 signal player_caught(catcher)
 signal player_surprised(surpriser)
-signal player_heard(listener, noise_position)
 
 enum IdleTasks { PATROL, WAIT, INVESTIGATE_LKP, CHASE, SEARCH }
 enum AlertnessState { IDLE, SUSPICIOUS, ALERTED }
@@ -65,16 +64,6 @@ const BODY_CENTER_OFFSET := Vector2(0.0, -8.0)
 @export_range(0.0, 3.0, 0.05) var still_visibility_multiplier: float = 0.5
 ## Sight meter multiplier when the player moves at player_reference_speed.
 @export_range(0.0, 3.0, 0.05) var full_speed_visibility_multiplier: float = 1.25
-
-@export_group("Hearing")
-## The player makes noise while moving at or above this speed, in px/s.
-@export var noise_speed_threshold: float = 80.0
-## Noise within this distance of the sentry is heard, even from behind.
-@export_range(0.0, 400.0, 1.0) var hearing_radius: float = 80.0
-## Hearing radius multiplier when a wall stands between the sentry and the noise.
-@export_range(0.0, 1.0, 0.05) var wall_hearing_multiplier: float = 0.5
-## Alertness gained per second while the sentry keeps hearing the player.
-@export_range(0.0, 2.0, 0.05) var noise_alertness_rate: float = 0.2
 
 @export_group("Chase And Search")
 ## Seconds a chasing sentry keeps tracking the player after losing sight.
@@ -424,8 +413,6 @@ func _physics_process(delta: float) -> void:
 		_on_vision_manager_player_visibility_updated(player_is_currently_visible, delta)
 		if player_is_currently_visible and idle_task == IdleTasks.SEARCH:
 			_start_chase()
-		elif not player_is_currently_visible:
-			_update_hearing(delta)
 
 	_handle_alertness_cooldown(delta)
 	update_alertness()
@@ -533,60 +520,6 @@ func get_movement_visibility_multiplier() -> float:
 		return full_speed_visibility_multiplier
 	var t := clampf(_player_speed / player_reference_speed, 0.0, 1.0)
 	return lerpf(still_visibility_multiplier, full_speed_visibility_multiplier, t)
-
-
-func is_player_noisy() -> bool:
-	return is_instance_valid(player) and _player_speed >= noise_speed_threshold
-
-
-func can_hear_player() -> bool:
-	if not is_player_noisy() or hearing_radius <= 0.0:
-		return false
-	var distance := _distance_to_player_body()
-	if distance > hearing_radius:
-		return false
-	if distance <= hearing_radius * wall_hearing_multiplier:
-		return true
-	return not _wall_between(global_position + BODY_CENTER_OFFSET, player.global_position)
-
-
-func _wall_between(from: Vector2, to: Vector2) -> bool:
-	var space_state := get_world_2d().direct_space_state
-	if space_state == null:
-		return false
-	var query := PhysicsRayQueryParameters2D.create(from, to, obstacle_collision_mask)
-	query.exclude = [$RigidBody2D.get_rid()]
-	return not space_state.intersect_ray(query).is_empty()
-
-
-## Noise jumps an unaware sentry to suspicious and turns it toward the sound;
-## while chasing or searching it tells the sentry where the player went.
-func _update_hearing(delta: float) -> void:
-	if not can_hear_player():
-		return
-	var noise_position: Vector2 = player.global_position
-	player_last_known_position = noise_position
-	match idle_task:
-		IdleTasks.CHASE:
-			pass  # Running to player_last_known_position keeps it on the trail.
-		IdleTasks.SEARCH:
-			_start_chase()
-			_chase_memory_left = 0.0
-		_:
-			if not _has_started_turning:
-				set_vision_direction(noise_position - global_position)
-			was_player_seen = true
-			is_in_cooldown = false
-			cooldown_timer = 0.0
-			alertness_value = maxf(alertness_value, suspicion_threshold)
-			alertness_value = minf(alertness_value + noise_alertness_rate * delta, 1.0)
-			if (
-				alertness_state == AlertnessState.SUSPICIOUS
-				and idle_task == IdleTasks.WAIT
-				and global_position.distance_to(noise_position) > 10.0
-			):
-				idle_task = IdleTasks.INVESTIGATE_LKP
-	player_heard.emit(self, noise_position)
 
 
 func _on_vision_manager_player_visibility_updated(p_is_visible: bool, delta: float) -> void:
