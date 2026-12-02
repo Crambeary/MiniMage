@@ -1,10 +1,11 @@
-[gd_scene load_steps=6 format=4 uid="uid://daf4l4nb6vxdj"]
+[gd_scene load_steps=7 format=4 uid="uid://daf4l4nb6vxdj"]
 
 [ext_resource type="PackedScene" uid="uid://btykre1m0ouee" path="res://assets/scenes/tilesets/castle_tileset.tscn" id="1_2guls"]
 [ext_resource type="PackedScene" uid="uid://cl4ybl3p53ljw" path="res://assets/scenes/characters/sentry.tscn" id="2_l6tgs"]
 [ext_resource type="Script" uid="uid://dawy80ds4ku5r" path="res://assets/scripts/Waypoint2D.gd" id="3_ic2y8"]
 [ext_resource type="PackedScene" uid="uid://b0blgbxf1vgsh" path="res://assets/scenes/characters/player.tscn" id="4_3xxnt"]
 [ext_resource type="Script" uid="uid://cu25arjndhx4d" path="res://assets/scripts/patrol_path_2d.gd" id="patrol_path_2d"]
+[ext_resource type="Script" uid="uid://dkye47uh6ukyw" path="res://assets/scripts/level_navigation.gd" id="9_levelnav"]
 
 [node name="Level2" type="Node2D"]
 
@@ -18,6 +19,11 @@ tile_map_data = PackedByteArray("AAD9//z/AAACAAQAAAD+//z/AAACAAQAAAD///z/AAACAAQ
 
 [node name="Objects" parent="Tiles" instance=ExtResource("1_2guls")]
 tile_map_data = PackedByteArray("AAD//wIAAAAVAAAAAAAAAAIAAAAVAAAAAAD+/wQAAAAIAAUAAAABAAcAAAATAAQAAAADAAwAAAAVAAAAAAADABAAAAAVAAAAAAD6/wwAAAAWAAAAAAD8/w0AAAAVAAAAAAD6/w0AAAAVAAAAAAD8/w4AAAAVAAAAAAADABYAAAATAA0AAAACABcAAAATAA0AAAACABYAAAATAA0AAAD+/xcAAAATAA8AAAD8/xcAAAAVAAAAAAADAAsAAAAVAAAAAAALAAwAAAAVAAAAAAALAAsAAAAVAAAAAAAMAAsAAAAVAAAAAAAMAAwAAAAVAAAAAAAMABQAAAATAAQAAAANABQAAAAVAAcAAAALABgAAAAVAAAAAAAMABgAAAAVAAAAAAAQAA8AAAAVAAAAAAAMAAAAAAAXAAYAAAA=")
+
+[node name="Navigation" type="NavigationRegion2D" parent="." node_paths=PackedStringArray("floor_layer", "obstacle_root")]
+script = ExtResource("9_levelnav")
+floor_layer = NodePath("../Tiles/Floor")
+obstacle_root = NodePath("../Tiles")
 
 [node name="Sentry" parent="." node_paths=PackedStringArray("patrol_path") instance=ExtResource("2_l6tgs")]
 patrol_path = NodePath("../Paths/Paths_1")

@@ -16,6 +16,7 @@ const SUSPICIOUS_COLOR := Color.YELLOW
 const ALERTED_COLOR := Color.RED
 const SURPRISED_COLOR := Color.ORANGE
 const CATCH_DISTANCE: float = 8.0
+const NAV_EPSILON: float = 0.01
 # Centre of the sentry's body capsule, measured from its feet.
 const BODY_CENTER_OFFSET := Vector2(0.0, -8.0)
 
@@ -56,6 +57,18 @@ const BODY_CENTER_OFFSET := Vector2(0.0, -8.0)
 @export_range(0.0, 5.0, 0.05) var far_detection_multiplier: float = 0.5
 ## Optional override: x is distance / sight range (0..1), y is the multiplier.
 @export var detection_distance_curve: Curve
+
+@export_group("Navigation")
+## Walk around walls and objects using the level's LevelNavigation.
+## Without one sentries walk straight.
+@export var use_navigation: bool = true
+## Seconds between path re-plans while the target stays put.
+@export_range(0.05, 2.0, 0.05) var nav_replan_interval: float = 0.25
+## Re-plan at once when the target moves this far, in px.
+@export_range(1.0, 64.0, 1.0) var nav_replan_distance: float = 8.0
+## A target this close to the walkable area is walked to exactly; one further
+## inside an object is given up at the nearest reachable point.
+@export_range(0.0, 32.0, 1.0) var nav_target_slack: float = 8.0
 
 @export_group("Off Screen")
 ## Sight range in px for a sentry the player can't see on screen. Keep it below
@@ -116,6 +129,10 @@ var _search_time_left: float = 0.0
 var _search_base_rotation: float = 0.0
 var _player_previous_position: Vector2 = Vector2.ZERO
 var _player_speed: float = 0.0
+var _nav_path := PackedVector2Array()
+var _nav_path_target := Vector2.INF
+var _nav_replan_left: float = 0.0
+var _nav_waiting: bool = false
 
 @onready var vision_manager: VisionManager = $VisionManager
 @onready var animated_sprite_2d: AnimatedSprite2D = $AnimatedSprite2D
@@ -360,10 +377,12 @@ func _physics_process(delta: float) -> void:
 		var target = get_current_waypoint().global_position
 		dir = (target - global_position).normalized()
 
+		var step_dir := Vector2.ZERO
+		_nav_waiting = false
 		if global_position.distance_to(target) > 0.5:
-			# Never step past the waypoint: a step longer than the arrival radius
-			# would overshoot it every frame and jitter in place.
-			global_position = global_position.move_toward(target, speed * delta)
+			step_dir = _nav_step(target, speed, delta)
+		if step_dir != Vector2.ZERO:
+			dir = step_dir
 			if not _has_started_turning:
 				set_vision_direction(dir)
 			_last_movement_dir = dir
@@ -378,7 +397,7 @@ func _physics_process(delta: float) -> void:
 				animated_sprite_2d.play("walk_down")
 			elif dir.y <= -0.5:
 				animated_sprite_2d.play("walk_up")
-		else:
+		elif not _nav_waiting:
 			handle_waypoint_action(get_current_waypoint())
 			var next := patrol_path.next(current_index, _patrol_step)
 			current_index = next.x
@@ -387,11 +406,10 @@ func _physics_process(delta: float) -> void:
 	elif idle_task == IdleTasks.INVESTIGATE_LKP:
 		var target_position = player_last_known_position
 
-		dir = (target_position - global_position).normalized()
-		var distance_to_lkp = global_position.distance_to(target_position)
+		var step_dir := _nav_step(target_position, speed, delta, 10.0)
 
-		if distance_to_lkp > 10.0:
-			global_position += dir * speed * delta
+		if step_dir != Vector2.ZERO:
+			dir = step_dir
 			if not _has_started_turning:
 				set_vision_direction(dir)
 			_last_movement_dir = dir
@@ -406,7 +424,7 @@ func _physics_process(delta: float) -> void:
 				animated_sprite_2d.play("walk_down")
 			elif dir.y <= -0.5:
 				animated_sprite_2d.play("walk_up")
-		else:
+		elif not _nav_waiting:
 			idle_task = IdleTasks.WAIT
 
 	elif idle_task == IdleTasks.CHASE:
@@ -461,14 +479,12 @@ func _chase_player(delta: float) -> void:
 	else:
 		target = player_last_known_position
 		stop_short = 0.0
-	var to_target: Vector2 = target - global_position
-	if to_target.length() <= maxf(stop_short, 0.5):
-		if _chase_memory_left <= 0.0:
+	var step_dir := _nav_step(target, run_speed, delta, stop_short)
+	if step_dir == Vector2.ZERO:
+		if _chase_memory_left <= 0.0 and not _nav_waiting:
 			_start_search()
 		return
-	dir = to_target.normalized()
-	var step := minf(maxf(run_speed * delta, 0.0), to_target.length() - stop_short)
-	global_position += dir * step
+	dir = step_dir
 	set_vision_direction(dir)
 	_last_movement_dir = dir
 	if absf(dir.x) > absf(dir.y):
@@ -478,6 +494,68 @@ func _chase_player(delta: float) -> void:
 		animated_sprite_2d.play("walk_down")
 	else:
 		animated_sprite_2d.play("walk_up")
+
+
+func _nav_step(target: Vector2, move_speed: float, delta: float, stop_short := 0.0) -> Vector2:
+	_nav_replan_left -= delta
+	if (
+		_nav_path.is_empty()
+		or _nav_replan_left <= 0.0
+		or _nav_path_target.distance_to(target) > nav_replan_distance
+	):
+		_nav_path = _plan_path(target)
+		_nav_path_target = target
+		_nav_replan_left = nav_replan_interval
+	_nav_waiting = _nav_path.is_empty()
+	if _nav_waiting:
+		return Vector2.ZERO
+
+	while _nav_path.size() > 1 and global_position.distance_to(_nav_path[0]) <= NAV_EPSILON:
+		_nav_path.remove_at(0)
+	var remaining := global_position.distance_to(_nav_path[0])
+	for i in range(1, _nav_path.size()):
+		remaining += _nav_path[i - 1].distance_to(_nav_path[i])
+	if remaining <= maxf(stop_short, 0.5) + NAV_EPSILON:
+		return Vector2.ZERO
+
+	var budget := minf(maxf(move_speed * delta, 0.0), remaining - stop_short)
+	var step_dir := Vector2.ZERO
+	while budget > 0.0 and not _nav_path.is_empty():
+		var to_corner: Vector2 = _nav_path[0] - global_position
+		var length := to_corner.length()
+		if length <= NAV_EPSILON:
+			if _nav_path.size() == 1:
+				break
+			_nav_path.remove_at(0)
+			continue
+		if step_dir == Vector2.ZERO:
+			step_dir = to_corner / length
+		if length <= budget:
+			global_position = _nav_path[0]
+			budget -= length
+			if _nav_path.size() > 1:
+				_nav_path.remove_at(0)
+		else:
+			global_position += to_corner / length * budget
+			budget = 0.0
+	return step_dir
+
+
+func _plan_path(target: Vector2) -> PackedVector2Array:
+	var straight := PackedVector2Array([target])
+	if not use_navigation:
+		return straight
+	var map := get_world_2d().navigation_map
+	if NavigationServer2D.map_get_regions(map).is_empty():
+		return straight
+	if NavigationServer2D.map_get_iteration_id(map) == 0:
+		return PackedVector2Array()  # Not synced yet: wait a frame, don't cut through.
+	var path := NavigationServer2D.map_get_path(map, global_position, target, true)
+	if path.is_empty():
+		return PackedVector2Array()
+	if path[path.size() - 1].distance_to(target) <= nav_target_slack:
+		path.append(target)
+	return path
 
 
 func _start_search() -> void:
