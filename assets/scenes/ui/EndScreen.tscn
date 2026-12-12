@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3 uid="uid://bp8hjdgv1ynqf"]
+[gd_scene load_steps=3 format=3 uid="uid://bp8hjdgv1ynqf"]
 
 [ext_resource type="Script" uid="uid://c3s7xy1nj1vmj" path="res://assets/scenes/ui/main_menu.gd" id="1_1s7v1"]
+[ext_resource type="Script" path="res://assets/scripts/safe_area_margin.gd" id="2_safe"]
 
 [node name="MainMenu" type="MarginContainer"]
 anchors_preset = 15
@@ -14,17 +15,22 @@ script = ExtResource("1_1s7v1")
 layout_mode = 2
 color = Color(0, 0, 0, 1)
 
-[node name="VBoxContainer" type="VBoxContainer" parent="."]
+[node name="SafeAreaMargin" type="MarginContainer" parent="."]
+layout_mode = 2
+script = ExtResource("2_safe")
+extra_margin = 16
+
+[node name="VBoxContainer" type="VBoxContainer" parent="SafeAreaMargin"]
 layout_mode = 2
 size_flags_vertical = 4
 alignment = 1
 
-[node name="Control" type="Control" parent="VBoxContainer"]
+[node name="Control" type="Control" parent="SafeAreaMargin/VBoxContainer"]
 custom_minimum_size = Vector2(0, 53.955)
 layout_mode = 2
 size_flags_vertical = 4
 
-[node name="Label" type="Label" parent="VBoxContainer/Control"]
+[node name="Label" type="Label" parent="SafeAreaMargin/VBoxContainer/Control"]
 layout_mode = 1
 anchors_preset = 14
 anchor_top = 0.5
@@ -41,14 +47,14 @@ Thank you for playing!
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="HSeparator" type="HSeparator" parent="VBoxContainer"]
+[node name="HSeparator" type="HSeparator" parent="SafeAreaMargin/VBoxContainer"]
 layout_mode = 2
 
-[node name="HBoxContainer" type="HBoxContainer" parent="VBoxContainer"]
+[node name="HBoxContainer" type="HBoxContainer" parent="SafeAreaMargin/VBoxContainer"]
 layout_mode = 2
 alignment = 1
 
-[node name="Label2" type="Label" parent="VBoxContainer/HBoxContainer"]
+[node name="Label2" type="Label" parent="SafeAreaMargin/VBoxContainer/HBoxContainer"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
 text = "We've survived the game jam.

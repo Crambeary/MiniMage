@@ -1,7 +1,6 @@
 extends MarginContainer
 
-@onready var button: Button = $VBoxContainer/HBoxContainer/Button
-
+@onready var button: Button = get_node_or_null("SafeAreaMargin/VBoxContainer/HBoxContainer/Button")
 
 
 func _on_button_button_up() -> void:

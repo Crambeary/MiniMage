@@ -25,6 +25,14 @@ config/icon="res://icon.png"
 _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 TouchControls="*res://assets/scripts/touch_controls.gd"
 
+[display]
+
+window/size/viewport_width=1152
+window/size/viewport_height=648
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=4
+
 [editor_plugins]
 
 enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg")
