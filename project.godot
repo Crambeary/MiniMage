@@ -27,7 +27,7 @@ TouchControls="*res://assets/scripts/touch_controls.gd"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg")
+enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg", "res://addons/sentry_path_editor/plugin.cfg")
 
 [global_group]
 

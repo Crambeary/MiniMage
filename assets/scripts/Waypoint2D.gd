@@ -1,3 +1,5 @@
+@tool
+class_name Waypoint2D
 extends Marker2D
 
 @export var action: String = "walk"

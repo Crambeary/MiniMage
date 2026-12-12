@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" uid="uid://cl4ybl3p53ljw" path="res://assets/scenes/characters/sentry.tscn" id="2_l6tgs"]
 [ext_resource type="Script" uid="uid://dawy80ds4ku5r" path="res://assets/scripts/Waypoint2D.gd" id="3_ic2y8"]
 [ext_resource type="PackedScene" uid="uid://b0blgbxf1vgsh" path="res://assets/scenes/characters/player.tscn" id="4_3xxnt"]
+[ext_resource type="Script" path="res://assets/scripts/sentry_path.gd" id="sentry_path_script"]
 
 [node name="Level2" type="Node2D"]
 
@@ -24,6 +25,7 @@ position = Vector2(40, 64)
 [node name="Paths" type="Node2D" parent="."]
 
 [node name="Paths_1" type="Node2D" parent="Paths" groups=["Sentry1"]]
+script = ExtResource("sentry_path_script")
 
 [node name="Point1" type="Marker2D" parent="Paths/Paths_1"]
 position = Vector2(40, 82)

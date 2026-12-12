@@ -6,6 +6,7 @@
 [ext_resource type="Script" uid="uid://dawy80ds4ku5r" path="res://assets/scripts/Waypoint2D.gd" id="4_xfbpt"]
 [ext_resource type="Script" uid="uid://dg5sfcbymcey7" path="res://assets/scripts/level_change.gd" id="5_xfbpt"]
 [ext_resource type="PackedScene" uid="uid://cvmuna5eakt7q" path="res://assets/scenes/environment/torch.tscn" id="6_5gbqh"]
+[ext_resource type="Script" path="res://assets/scripts/sentry_path.gd" id="sentry_path_script"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_5gbqh"]
 size = Vector2(20, 26)
@@ -33,6 +34,7 @@ path_group_name = "Sentry2"
 [node name="Paths" type="Node2D" parent="."]
 
 [node name="Paths_1" type="Node2D" parent="Paths" groups=["Sentry1"]]
+script = ExtResource("sentry_path_script")
 
 [node name="Point1" type="Marker2D" parent="Paths/Paths_1"]
 position = Vector2(40, 82)
@@ -90,6 +92,7 @@ position = Vector2(-32, 82)
 script = ExtResource("4_xfbpt")
 
 [node name="Paths_2" type="Node2D" parent="Paths" groups=["Sentry2"]]
+script = ExtResource("sentry_path_script")
 
 [node name="Point1" type="Marker2D" parent="Paths/Paths_2"]
 position = Vector2(166, 72)

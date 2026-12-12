@@ -22,8 +22,10 @@ const SUSPICIOUS_COLOR := Color.YELLOW
 const ALERTED_COLOR := Color.RED
 
 @export var path_group_name: String = "Sentry1"
-@onready var waypoints: Array = get_tree().get_first_node_in_group(path_group_name).get_children()
+@onready var _path_node: Node = get_tree().get_first_node_in_group(path_group_name)
+@onready var waypoints: Array = _path_node.get_children()
 var current_index: int = 0
+var _patrol_direction: int = 1
 var dir: Vector2
 enum IdleTasks {PATROL, WAIT, INVESTIGATE_LKP}
 enum AlertnessState {IDLE, SUSPICIOUS, ALERTED}
@@ -60,6 +62,14 @@ var player_last_known_position: Vector2 = Vector2.ZERO
 
 @export var speed: float = 10.0
 var _last_movement_dir: Vector2 = Vector2.DOWN
+
+func _advance_waypoint() -> void:
+	if _path_node is SentryPath:
+		var next: Vector2i = (_path_node as SentryPath).step(current_index, _patrol_direction, waypoints.size())
+		current_index = next.x
+		_patrol_direction = next.y
+	else:
+		current_index = (current_index + 1) % waypoints.size()
 
 func get_current_waypoint():
 	return waypoints[current_index] as Marker2D
@@ -221,7 +231,7 @@ func _physics_process(delta: float) -> void:
 				animated_sprite_2d.play("walk_up")
 		else:
 			handle_waypoint_action(get_current_waypoint())
-			current_index = (current_index + 1) % waypoints.size()
+			_advance_waypoint()
 
 	elif idle_task == IdleTasks.INVESTIGATE_LKP:
 		var target_position = player_last_known_position
